@@ -1,0 +1,45 @@
+{
+  "name": "homebridge-airdoctor",
+  "displayName": "AirDoctor",
+  "version": "0.1.0",
+  "description": "Homebridge plugin for AirDoctor Wi-Fi air purifiers (AD3500i and friends) through the AirDoctor cloud.",
+  "type": "module",
+  "main": "dist/index.js",
+  "license": "MIT",
+  "private": true,
+  "keywords": [
+    "homebridge-plugin",
+    "airdoctor",
+    "air purifier",
+    "homekit"
+  ],
+  "engines": {
+    "node": "^20.18.0 || ^22.10.0 || ^24.0.0 || ^26.0.0",
+    "homebridge": "^1.8.0 || ^2.0.0"
+  },
+  "files": [
+    "dist",
+    "config.schema.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "watch": "npm run build && homebridge -D -I -U ./.homebridge-dev -P .",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity": "^3.1185.0",
+    "@aws-sdk/client-iot": "^3.1185.0",
+    "amazon-cognito-identity-js": "^6.3.22",
+    "mqtt": "^5.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "homebridge": "^2.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.homebridge-dev/
+*.log
+.env

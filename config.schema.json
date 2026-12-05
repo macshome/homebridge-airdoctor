@@ -1,0 +1,34 @@
+{
+  "pluginAlias": "AirDoctor",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "Connects AirDoctor Wi-Fi purifiers (such as the AD3500i) to HomeKit through the AirDoctor cloud. Use the same email and password as the AirDoctor app.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": { "title": "Name", "type": "string", "default": "AirDoctor", "required": true },
+      "email": { "title": "AirDoctor account email", "type": "string", "format": "email", "required": true },
+      "password": { "title": "AirDoctor account password", "type": "string", "required": true, "x-schema-form": { "type": "password" } },
+      "temperatureSensor": { "title": "Show a temperature sensor", "type": "boolean", "default": true },
+      "humiditySensor": { "title": "Show a humidity sensor", "type": "boolean", "default": true },
+      "ionizerSwitch": { "title": "Show an ionizer switch", "type": "boolean", "default": false },
+      "dimSwitch": { "title": "Show a dim-display switch", "type": "boolean", "default": false },
+      "filterChangeThreshold": {
+        "title": "Filter change alert (%)",
+        "description": "HomeKit shows a filter as needing replacement at or below this percentage.",
+        "type": "integer", "default": 5, "minimum": 0, "maximum": 50
+      },
+      "refreshMinutes": {
+        "title": "Backup refresh (minutes)",
+        "description": "Live updates come over MQTT. This REST refresh only catches anything missed.",
+        "type": "integer", "default": 10, "minimum": 5, "maximum": 120
+      },
+      "debug": { "title": "Verbose logging", "type": "boolean", "default": false }
+    }
+  },
+  "layout": [
+    "name", "email", "password",
+    { "type": "fieldset", "title": "Accessories", "expandable": true, "items": ["temperatureSensor", "humiditySensor", "ionizerSwitch", "dimSwitch", "filterChangeThreshold"] },
+    { "type": "fieldset", "title": "Advanced", "expandable": true, "items": ["refreshMinutes", "debug"] }
+  ]
+}
