@@ -3,3 +3,4 @@ dist/
 .homebridge-dev/
 *.log
 .env
+*.tgz
