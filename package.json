@@ -28,8 +28,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "watch": "npm run build && homebridge -D -I -U ./.homebridge-dev -P .",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build",
-    "prepare": "npm run build"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity": "^3.1185.0",
