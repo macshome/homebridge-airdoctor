@@ -30,8 +30,8 @@ export async function getAwsCredentials(idToken: string): Promise<AwsCredentials
 }
 
 /** The app attaches the IoT policy to the identity on every login. Needed once for a new account. */
-export async function attachIotPolicy(c: AwsCredentials): Promise<void> {
-  const iot = new IoTClient({ region: REGION, credentials: c });
+export async function attachIotPolicy(c: AwsCredentials, clockOffsetMs = 0): Promise<void> {
+  const iot = new IoTClient({ region: REGION, credentials: c, systemClockOffset: clockOffsetMs });
   await iot.send(new AttachPolicyCommand({ policyName: IOT_POLICY, target: c.identityId }));
 }
 

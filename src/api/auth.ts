@@ -1,4 +1,5 @@
 import Cognito from 'amazon-cognito-identity-js';
+import type { ServerClock } from './clock.js';
 import { CLIENT_ID, USER_POOL_ID } from './constants.js';
 
 export class AuthError extends Error {
@@ -23,12 +24,12 @@ export class CognitoAuth {
   private session?: Cognito.CognitoUserSession;
   private inflight?: Promise<Tokens>;
 
-  constructor(private readonly email: string, private readonly password: string) {}
+  constructor(private readonly email: string, private readonly password: string, private readonly clock?: ServerClock) {}
 
   /** Returns tokens valid for at least `minValidSeconds` more, refreshing or logging in as needed. */
   async tokens(minValidSeconds = 300, force = false): Promise<Tokens> {
     const current = this.session && toTokens(this.session);
-    if (!force && current && current.expiresAt - Date.now() / 1000 > minValidSeconds) return current;
+    if (!force && current && current.expiresAt - (this.clock?.now() ?? Date.now()) / 1000 > minValidSeconds) return current;
     this.inflight ??= this.renew().finally(() => { this.inflight = undefined; });
     return this.inflight;
   }

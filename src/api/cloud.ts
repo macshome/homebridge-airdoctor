@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import mqtt, { type MqttClient } from 'mqtt';
 import { AuthError, CognitoAuth } from './auth.js';
 import { attachIotPolicy, getAwsCredentials, presignIotUrl } from './aws.js';
+import { ServerClock } from './clock.js';
 import { CommandQueue, type QueuedCommand } from './commandQueue.js';
 import { API_BASE, COMMANDS, type CommandName } from './constants.js';
 import type { RestDevice } from './types.js';
@@ -56,6 +57,7 @@ const ROTATE_EARLY_MS = 5 * 60_000;
  */
 export class AirDoctorCloud extends EventEmitter<CloudEvents> {
   private readonly auth: CognitoAuth;
+  private readonly clock = new ServerClock();
   private client?: MqttClient;
   private macs: string[] = [];
   private readonly queues = new Map<string, CommandQueue>();
@@ -69,7 +71,7 @@ export class AirDoctorCloud extends EventEmitter<CloudEvents> {
 
   constructor(email: string, password: string, private readonly log: Log, private readonly refreshMinutes = 10) {
     super();
-    this.auth = new CognitoAuth(email, password);
+    this.auth = new CognitoAuth(email, password, this.clock);
   }
 
   /** Logs in, fetches devices, and connects to IoT. Returns the REST device list. */
@@ -99,6 +101,7 @@ export class AirDoctorCloud extends EventEmitter<CloudEvents> {
       headers: { authorization: accessToken, accept: 'application/json' },
       signal: AbortSignal.timeout(20_000),
     });
+    this.noteClock(res.headers.get('date'));
     if ((res.status === 401 || res.status === 403) && retry) {
       await this.auth.tokens(300, true);
       return this.listDevices(false);
@@ -108,6 +111,13 @@ export class AirDoctorCloud extends EventEmitter<CloudEvents> {
     const list = [...(json.data?.devices ?? []), ...(json.data?.sharedUserDevices ?? [])].filter((d) => d && d.mac);
     const seen = new Set<string>();
     return list.filter((d) => !seen.has(d.mac) && seen.add(d.mac));
+  }
+
+  private noteClock(dateHeader: string | null): void {
+    const offset = this.clock.observe(dateHeader);
+    if (offset === undefined) return;
+    if (offset === 0) this.log.info('This machine\'s clock now matches the AirDoctor server.');
+    else this.log.warn(`This machine's clock is off by ${fmtOffset(offset)} from the AirDoctor server. The plugin corrects for it, but you should fix the clock (enable NTP) on the Homebridge machine.`);
   }
 
   /** Queue a command for a device. Sends are spaced out and wait for the device's status reply. */
@@ -147,17 +157,19 @@ export class AirDoctorCloud extends EventEmitter<CloudEvents> {
     if (this.connecting || this.stopped) return;
     this.connecting = true;
     try {
+      // Signing the URL needs a correct clock: refresh the server-time offset first.
+      await this.syncClock();
       const { idToken } = await this.auth.tokens();
       const creds = await getAwsCredentials(idToken);
       let client: MqttClient;
       try {
-        client = await this.open(presignIotUrl(creds));
+        client = await this.open(presignIotUrl(creds, this.clock.date()));
       } catch (err) {
         if (this.policyAttached) throw err;
         this.log.debug(`IoT connect failed (${errMsg(err)}); attaching the IoT policy as the app does, then retrying`);
-        await attachIotPolicy(creds);
+        await attachIotPolicy(creds, this.clock.offset);
         this.policyAttached = true;
-        client = await this.open(presignIotUrl(creds));
+        client = await this.open(presignIotUrl(creds, this.clock.date()));
       }
       this.policyAttached = true;
       for (const mac of this.macs) {
@@ -172,7 +184,7 @@ export class AirDoctorCloud extends EventEmitter<CloudEvents> {
       this.wire(client);
       old?.end(true); // its close handler ignores it, since it is no longer this.client
       this.reconnectDelay = RECONNECT_MIN_MS;
-      const rotateIn = Math.max(60_000, creds.expiration.getTime() - Date.now() - ROTATE_EARLY_MS);
+      const rotateIn = Math.max(60_000, creds.expiration.getTime() - this.clock.now() - ROTATE_EARLY_MS);
       clearTimeout(this.rotateTimer);
       this.rotateTimer = setTimeout(() => void this.connect(), rotateIn);
       this.log.debug(`Connected to AirDoctor IoT; next credential rotation in ${Math.round(rotateIn / 60_000)} min`);
@@ -187,6 +199,15 @@ export class AirDoctorCloud extends EventEmitter<CloudEvents> {
       this.scheduleReconnect();
     } finally {
       this.connecting = false;
+    }
+  }
+
+  private async syncClock(): Promise<void> {
+    try {
+      const res = await fetch(API_BASE, { method: 'HEAD', signal: AbortSignal.timeout(10_000) });
+      this.noteClock(res.headers.get('date'));
+    } catch {
+      // Keep the last known offset.
     }
   }
 
@@ -208,7 +229,7 @@ export class AirDoctorCloud extends EventEmitter<CloudEvents> {
       };
       const onConnect = () => { cleanup(); resolve(client); };
       const fail = (err: Error) => { cleanup(); client.end(true); reject(err); };
-      const onClose = () => fail(new Error('connection closed before CONNACK'));
+      const onClose = () => fail(new Error('AWS IoT closed the connection before accepting it (usually a rejected signature or credentials)'));
       client.on('connect', onConnect);
       client.on('error', fail);
       client.on('close', onClose);
@@ -266,5 +287,11 @@ export class AirDoctorCloud extends EventEmitter<CloudEvents> {
     }
   }
 }
+
+const fmtOffset = (ms: number): string => {
+  const s = Math.round(Math.abs(ms) / 1000);
+  const text = s >= 3600 ? `${(s / 3600).toFixed(1)} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`;
+  return `${text} ${ms > 0 ? 'behind' : 'ahead'}`;
+};
 
 export const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));

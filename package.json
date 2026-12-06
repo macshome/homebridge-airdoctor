@@ -1,7 +1,7 @@
 {
   "name": "homebridge-airdoctor",
   "displayName": "AirDoctor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Homebridge plugin for AirDoctor Wi-Fi air purifiers (AD3500i and friends) through the AirDoctor cloud.",
   "type": "module",
   "main": "dist/index.js",
